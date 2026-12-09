@@ -105,7 +105,6 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["binary_sensor", "button", "number", "select", "sensor", "switch"]
 DEVICE_REG_CLEANUP_RUNNING = False
-SKIP_NEXT_RELOAD_OF_WEB = False
 
 
 def get_log_prefix(config_entry: ConfigEntry):
@@ -475,17 +474,6 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry):
     return unload_ok
 
 
-async def entry_update_listener(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
-    LOGPREFIX: Final = get_log_prefix(config_entry)
-    global SKIP_NEXT_RELOAD_OF_WEB
-    _LOGGER.debug(f"{LOGPREFIX}entry_update_listener() called for entry: {config_entry.entry_id}")
-    if config_entry.data.get(CONF_TYPE, None) != CONF_SYSTYPE_WEB or SKIP_NEXT_RELOAD_OF_WEB is False:
-        await hass.config_entries.async_reload(config_entry.entry_id)
-    else:
-        _LOGGER.info(f"{LOGPREFIX}entry_update_listener() was called but the RELOAD will be skipped cause the updated was caused by an integrtaion-internal process - all is fine!")
-        SKIP_NEXT_RELOAD_OF_WEB = False
-
-
 async def async_remove_config_entry_device(hass: HomeAssistant, config_entry: ConfigEntry, device_entry: DeviceEntry) -> bool:
     coordinator = hass.data[DOMAIN][config_entry.entry_id]
     # Only handle devices belonging to this integration/config entry
@@ -584,6 +572,7 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
                 # time that it was detected...
                 new_data = {**config_entry.data, CONF_TOTP_ALREADY_USED: True}
                 hass.config_entries.async_update_entry(config_entry, data=new_data)
+                # BUT TO NO RELOAD HERE IN THIS CASE!!!
                 _LOGGER.info(f"{self.LOGPREFIX}TOTP secret configured for the first time - we must purge any existing auth-tokens")
                 must_purge_access_token = True
 
@@ -805,9 +794,8 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
             # remove it...
             new_data = {**self._config_entry.data}
             new_data.pop(CONF_MUST_START_POST_MIGRATION_PROCESS)
-            global SKIP_NEXT_RELOAD_OF_WEB
-            SKIP_NEXT_RELOAD_OF_WEB = True
             hass.config_entries.async_update_entry(self._config_entry, data=new_data)
+            # BUT TO NO RELOAD HERE IN THIS CASE!!!
 
             if data_reload_required:
                 await asyncio.sleep(5)
