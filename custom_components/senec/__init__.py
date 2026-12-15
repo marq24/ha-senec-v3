@@ -401,7 +401,6 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry):
 
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
-    config_entry.async_on_unload(config_entry.add_update_listener(entry_update_listener))
     _LOGGER.info(f"{LOGPREFIX}async_setup_entry(): integration setup complete for {config_entry.entry_id}")
     return True
 

@@ -331,11 +331,14 @@ class SenecOnline:
         self._code_verifier = None
 
 
-        APP_SYSTEM_BASE_URL         = "https://senec-app-systems-proxy.prod.senec.dev"
+        #APP_SYSTEM_BASE_URL         = "https://senec-app-systems-proxy.prod.senec.dev"
         # UPDATED in 2026/06
         #self.APP_SYSTEM_LIST        = APP_SYSTEM_BASE_URL + "/v1/systems"
         #self.APP_SYSTEM_DETAILS     = APP_SYSTEM_BASE_URL + "/systems/{master_plant_id}/details"
         #self.APP_SYSTEM_STATUS      = APP_SYSTEM_BASE_URL + "/systems/status/{master_plant_id}"
+
+        # NEW BASE URL used since 2026/12/15 ???
+        APP_SYSTEM_BASE_URL         = "https://senec-app-energy-proxy.prod.senec.dev"
         self.APP_SYSTEM_LIST        = APP_SYSTEM_BASE_URL + "/systems/api/v1"
         self.APP_SYSTEM_DETAILS     = APP_SYSTEM_BASE_URL + "/systems/api/v1/{master_plant_id}/details"
         self.APP_SYSTEM_STATUS      = APP_SYSTEM_BASE_URL + "/systems/api/v1/status/{master_plant_id}"
@@ -559,7 +562,11 @@ class SenecOnline:
             _LOGGER.warning(f"Failed to delete orphan token files (_int): {type(e).__name__} - {e}")
 
     def _init_user_agents(self):
-        self.DEFAULT_USER_AGENT= f"SENEC.Home V2.x/V3/V4 Integration/{self._integration_version} (+https://github.com/marq24/ha-senec-v3)"
+        # 2026/12/15 looks like that SENEC WAF is blocking UserAgent's that does not match the one from the
+        # SenecApp - that's a bit sad... but well it is what it is. So for now we use a very basic user
+        # agent so that we pass the WAF.
+        #self.DEFAULT_USER_AGENT= f"SENEC.Home V2.x/V3/V4 Integration/{self._integration_version} (+https://github.com/marq24/ha-senec-v3)"
+        self.DEFAULT_USER_AGENT= f"SENEC.App/HomeAssistant (com.senecapp; https://github.com/marq24/ha-senec-v3)"
         WEB_USER_AGENT: Final = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
         self._default_web_headers = {
             "User-Agent": self.DEFAULT_USER_AGENT if self.USE_DEFAULT_USER_AGENT else WEB_USER_AGENT,
@@ -574,8 +581,9 @@ class SenecOnline:
         api_level = phone_data["api_level"]
 
         APP_WEB_USER_AGENT: Final = f"Mozilla/5.0 (Linux; Android {android_version}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36"
-        APP_APP_USER_AGENT: Final = f"SENEC.App/4.8.1 (com.senecapp; build:1613; Android SDK {api_level}; Model:{phone_model}) okhttp/4.12.0"
-        self.APP_SSO_USER_AGENT = f"Dalvik/2.1.0 (Linux; Android {android_version}; {phone_model} Build/{build_version})"
+        # UserAgent found 2026/12/15
+        APP_APP_USER_AGENT: Final = f"SENEC.App/4.16.0 (com.senecapp; build:1774; Android SDK {api_level}; Model:{phone_model}) okhttp/5.5.1"
+        self.APP_SSO_USER_AGENT = f"Dalvik/2.1.0 (Linux; U; Android {android_version}; {phone_model} Build/{build_version})"
 
         self._default_app_web_headers = {
             "User-Agent": self.DEFAULT_USER_AGENT if self.USE_DEFAULT_USER_AGENT else APP_WEB_USER_AGENT,
