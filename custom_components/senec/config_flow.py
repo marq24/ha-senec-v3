@@ -979,8 +979,10 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self.cached_login_input[CONF_DEV_MODEL] = self._device_model
                 self.cached_login_input[CONF_DEV_SERIAL] = self._device_serial
                 self.cached_login_input[CONF_DEV_VERSION] = self._device_version
-
-                return self.async_create_entry(title=a_title, data=self.cached_login_input)
+                if self.source == SOURCE_RECONFIGURE:
+                    return self.async_update_reload_and_abort(entry=self._get_reconfigure_entry(), data=self.cached_login_input, reason="reconfigure_successful")
+                else:
+                    return self.async_create_entry(title=a_title, data=self.cached_login_input)
             else:
                 self.handle_web_test_errors(self.cached_login_input[CONF_USERNAME])
         else:
