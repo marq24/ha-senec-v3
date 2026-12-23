@@ -631,6 +631,7 @@ class SenecOnline:
             # make sure that we do not make web calls by accident (yes 'web_totp_required' is not the correct
             # attribute - but it will work for sure (now)...
             self.web_totp_required = True
+            #pass
 
     def get_debug_login_data(self):
         return {"app":{
@@ -3614,8 +3615,7 @@ class SenecOnline:
                         a_plant_number += 1
                         await self.web_update_get_systems(a_plant_number)
 
-
-                    # let's check if the sytem support's SG-Read…
+                    # let's check if the system support's SG-Ready…
                     if self._web_master_plant_number is not None:
                         if "sgReadyVisible" in r_json and r_json["sgReadyVisible"]:
                             _LOGGER.debug(f"System is SGReady")
@@ -3879,6 +3879,11 @@ class SenecOnline:
                             r_json = await res.json()
                             self.dump_response_data(r_json, res.request_info)
                             plain = str(r_json)
+                            if plain.upper() == "UNKNOWN":
+                                _LOGGER.warning(f"web_update_sgready_state(): SGReady state is UNKNOWN - maybe the system does not support SGReady - disabling SGReady support")
+                                self.SGREADY_SUPPORTED = False
+                                return
+
                             if len(plain) > 4 and plain[0:4] == "MODE":
                                 self._web_sgready_mode_code = int(plain[4:])
                                 if self._web_sgready_mode_code > 0:
@@ -3958,6 +3963,10 @@ class SenecOnline:
                         _LOGGER.debug(f"set_sgready_conf(): requesting: {res.request_info.url}")
                         res.raise_for_status()
                         if res.status in [200, 201, 202, 204, 205]:
+                            # 2026/12/22 -> looks like that posting data like:
+                            # {"enabled":true,"modeChangeDelayInMinutes":20,"powerOnProposalThresholdInWatt":2000,"powerOnCommandThresholdInWatt":2500,"shutdownLevelInWatt":0}
+                            # will be replied with -> {"success":false,"validationErrors":[]}
+                            # so even if the http status is 200 - the request can FAIL on remote site!
                             _LOGGER.debug(f"***** Set SG-Ready CONF successfully ********")
                             # Reset the timer in order that the SGReady state is updated immediately after the change
                             self._QUERY_SGREADY_STATE_TS = 0
