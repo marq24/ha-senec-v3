@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from homeassistant.components.number import NumberEntity, NumberEntityDescription
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_TYPE
+from homeassistant.const import CONF_TYPE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import slugify
@@ -103,13 +103,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
 
 
 class SenecNumber(SenecEntity, NumberEntity):
-    def __init__(
-            self,
-            coordinator: SenecDataUpdateCoordinator,
-            description: NumberEntityDescription
-    ):
+    def __init__(self, coordinator: SenecDataUpdateCoordinator, description: NumberEntityDescription):
         """Initialize"""
-        super().__init__(coordinator=coordinator, description=description)
+        super().__init__(entity_type=Platform.NUMBER, coordinator=coordinator, description=description)
 
         if (hasattr(self.entity_description, 'entity_registry_enabled_default')):
             self._attr_entity_registry_enabled_default = self.entity_description.entity_registry_enabled_default

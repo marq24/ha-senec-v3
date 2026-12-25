@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_TYPE
+from homeassistant.const import CONF_TYPE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.core import State
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -71,13 +71,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry,
 
 
 class SenecSelect(SenecEntity, SelectEntity, RestoreEntity):
-    def __init__(
-            self,
-            coordinator: SenecDataUpdateCoordinator,
-            description: ExtSelectEntityDescription
-    ):
+    def __init__(self, coordinator: SenecDataUpdateCoordinator, description: ExtSelectEntityDescription):
         """Initialize a singular value sensor."""
-        super().__init__(coordinator=coordinator, description=description)
+        super().__init__(entity_type=Platform.SELECT, coordinator=coordinator, description=description)
         if (hasattr(self.entity_description, 'entity_registry_enabled_default')):
             self._attr_entity_registry_enabled_default = self.entity_description.entity_registry_enabled_default
         else:

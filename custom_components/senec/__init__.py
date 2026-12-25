@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Final
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_SCAN_INTERVAL, CONF_TYPE, CONF_NAME, CONF_USERNAME, CONF_PASSWORD
+from homeassistant.const import CONF_HOST, CONF_SCAN_INTERVAL, CONF_TYPE, CONF_NAME, CONF_USERNAME, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant, Event
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry, config_validation as config_val, device_registry as device_reg
@@ -16,6 +16,8 @@ from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.storage import STORAGE_DIR
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.loader import async_get_integration
+from homeassistant.util import slugify
+
 try:
     from homeassistant.helpers.typing import Undefined as HA_UNDEFINED  # type: ignore[attr-defined]
 except ImportError:
@@ -47,6 +49,7 @@ from . import service as SenecService
 from .const import (
     StaticFuncs,
     DOMAIN,
+    UUID_PREFIX,
     MANUFACTURE,
     DEFAULT_HOST,
     DEFAULT_NAME,
@@ -74,8 +77,12 @@ from .const import (
     CONF_INCLUDE_WALLBOX_IN_HOUSE_CONSUMPTION,
     CONF_TOTP_ALREADY_USED,
     CONF_MUST_START_POST_MIGRATION_PROCESS,
+    CONF_SYSTYPE_SENECCONNECT,
+    CONF_SENECCONENCT_KEY,
+    CONF_SENECCONENCT_SYSTEMS,
 
     MAIN_SENSOR_TYPES,
+    MAIN_BUTTON_TYPES,
     MAIN_BIN_SENSOR_TYPES,
     MAIN_SWITCH_TYPES,
     MAIN_NUMBER_TYPES,
@@ -90,14 +97,14 @@ from .const import (
     QUERY_SOCKETS_KEY,
     QUERY_SPARE_CAPACITY_KEY,
     QUERY_PEAK_SHAVING_KEY,
+    QUERY_TOTALS_KEY,
+    QUERY_SYSTEM_DETAILS_KEY,
+    QUERY_SGREADY_KEY,
     IGNORE_SYSTEM_STATE_KEY,
     SERVICE_SET_PEAKSHAVING,
     CONFIG_VERSION,
     CONFIG_MINOR_VERSION,
-    QUERY_TOTALS_KEY,
-    QUERY_SYSTEM_DETAILS_KEY,
-    QUERY_SGREADY_KEY,
-    STARTUP_MESSAGE, CONF_SYSTYPE_SENECCONNECT, CONF_SENECCONENCT_KEY, CONF_SENECCONENCT_SYSTEMS
+    STARTUP_MESSAGE
 )
 from .entity import CustomFriendlyNameEntity
 
@@ -216,20 +223,23 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry):
                 _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
             hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
 
-        # update from 2.4 to 2.5 [CLEAN all unique_id's]
-        # if config_entry.minor_version == 4:
-        #     _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{config_entry.version}.{config_entry.minor_version} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
-        #     registry = entity_registry.async_get(hass)
-        #
-        #     # 1'st run - ensure that all 'unique_id' are lower case...
-        #     entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
-        #     for a_entity in entities:
-        #         a_uuid = a_entity.unique_id
-        #         a_type = a_entity.platform
-        #         registry.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
-        #
-        #     hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
-        #     _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
+        #update from 2.4 to 2.5 [CLEAN all unique_id's]
+        if config_entry.minor_version == 4:
+            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{config_entry.version}.{config_entry.minor_version} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
+            registry = entity_registry.async_get(hass)
+
+            # 1'st run - ensure that all 'unique_id' are lower case...
+            entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
+            slug_title_lc = slugify(config_entry.title).lower()
+            title_lc = config_entry.title.lower()
+            for a_entity in entities:
+                a_platform = a_entity.entity_id.split('.')[0].lower()
+                org_a_uuid_base = a_entity.unique_id[len(DOMAIN)+1:]
+                updated_unique_id = f"{UUID_PREFIX}{a_platform}.{org_a_uuid_base.replace(title_lc, slug_title_lc)}".lower()
+                registry.async_update_entity(a_entity.entity_id, new_unique_id=updated_unique_id)
+
+            hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
+            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
     return True
 
@@ -508,11 +518,12 @@ async def async_remove_config_entry_device(hass: HomeAssistant, config_entry: Co
 
 # Map platforms to their corresponding search lists
 LOCAL_PLATFORM_MAPPING: Final = {
-    "sensor": MAIN_SENSOR_TYPES,
     "binary_sensor": MAIN_BIN_SENSOR_TYPES,
-    "switch": MAIN_SWITCH_TYPES,
+    "button": MAIN_BUTTON_TYPES,
     "number": MAIN_NUMBER_TYPES,
-    "select": MAIN_SELECT_TYPES
+    "select": MAIN_SELECT_TYPES,
+    "sensor": MAIN_SENSOR_TYPES,
+    "switch": MAIN_SWITCH_TYPES,
 }
 LOCAL_SECTION_MAPPING: Final = {
     SENEC_SECTION_PV1:      (QUERY_PV1_KEY,     "***** QUERY_PV1-DATA ********"),
@@ -618,12 +629,10 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
                     for a_entity in all_webapi_entities:
                         if a_entity.disabled_by is None:
                             a_uuid = a_entity.unique_id.lower()
-                            a_entityid = a_entity.entity_id.lower()
-                            # check if the entity is a sensor, binary_sensor, switch, number or select
-                            a_platform = a_entityid.split(".")[0]
-                            # a_platform = a_entity.platform.lower()
-                            _LOGGER.debug(f"{self.LOGPREFIX}`{a_platform}` Entity uuid:'{a_uuid}' entityid:'{a_entityid}' is enabled")
+                            a_platform = a_uuid.split(".")[0][len(UUID_PREFIX):]
+                            _LOGGER.debug(f"{self.LOGPREFIX}`{a_platform}` Entity uuid:'{a_uuid}' is enabled")
 
+                            # check if the entity is a sensor, binary_sensor, switch, number or select
                             if a_platform == "sensor":
                                 if not self._opt[QUERY_SYSTEM_DETAILS_KEY]:
                                     if a_uuid.endswith("_system_state") or a_uuid.endswith("_case_temp"):
@@ -742,17 +751,15 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
                         for a_entity in all_local_entities:
                             if a_entity.disabled_by is None:
                                 a_uuid = a_entity.unique_id.lower()
-                                a_entityid = a_entity.entity_id.lower()
-                                a_platform = a_entityid.split(".")[0]
-                                #a_platform = a_entity.platform.lower()
-                                _LOGGER.debug(f"{self.LOGPREFIX}`{a_platform}` Entity uuid:'{a_uuid}' entityid:'{a_entityid}' is enabled")
+                                a_platform = a_uuid.split(".")[0][len(UUID_PREFIX):]
+                                _LOGGER.debug(f"{self.LOGPREFIX}`{a_platform}` Entity uuid:'{a_uuid}' is enabled")
 
                                 # check if the entity is a sensor, binary_sensor, switch, number or select
                                 if a_platform in LOCAL_PLATFORM_MAPPING:
                                     for a_entity_desc in LOCAL_PLATFORM_MAPPING[a_platform]:
                                         # truncating the stupid possible existing _2, _3 ... _10
                                         # simplest solution, first right trim all digits, then trim the _
-                                        if not(a_uuid.endswith("_p1") or a_uuid.endswith("_p2") or a_uuid.endswith("_p3")):
+                                        if not a_uuid.endswith(("_p1", "_p2", "_p3")):
                                             a_uuid = a_uuid.rstrip("0123456789").rstrip("_")
                                         if a_uuid.endswith(a_entity_desc.key.lower()):
                                             if hasattr(a_entity_desc, "senec_lala_section"):
@@ -763,7 +770,7 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
                                                         self._opt[query_option_key] = True
                                                         _LOGGER.info(f"{self.LOGPREFIX}{a_log_msg}")
 
-                                            _LOGGER.debug(f"{self.LOGPREFIX}Found a EntityDescription with key: {a_entity_desc.key}")
+                                            _LOGGER.debug(f"{self.LOGPREFIX}-> found a EntityDescription with key: {a_entity_desc.key}")
                                             break
 
             if use_defaults:
@@ -900,11 +907,25 @@ class SenecEntity(CustomFriendlyNameEntity):
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: SenecDataUpdateCoordinator, description: EntityDescription) -> None:
+    def __init__(self, entity_type: Platform, coordinator: SenecDataUpdateCoordinator, description: EntityDescription) -> None:
         super().__init__(coordinator)
         self.coordinator = coordinator
         self.entity_description = description
         self._name = coordinator._config_entry.title
+
+        # only used for the entity uuid
+        self._uuid_prefix = f"{UUID_PREFIX}{entity_type.value}.{slugify(self._name)}_".lower()
+
+    @property
+    def unique_id(self):
+        """Return a unique ID to use for this entity."""
+        if hasattr(self, "serial") and self.serial is not None:
+            if hasattr(self, "wallbox_id") and self.wallbox_id is not None:
+                return f"{self._uuid_prefix}{self.serial}_{self.wallbox_id}_{self.entity_description.key}".lower()
+            else:
+                return f"{self._uuid_prefix}{self.serial}_{self.entity_description.key}".lower()
+        else:
+            return f"{self._uuid_prefix}{self.entity_description.key}".lower()
 
     @property
     def device_info(self) -> dict:
@@ -992,17 +1013,6 @@ class SenecEntity(CustomFriendlyNameEntity):
     def available(self):
         """Return True if entity is available."""
         return self.coordinator.last_update_success
-
-    @property
-    def unique_id(self):
-        """Return a unique ID to use for this entity."""
-        if hasattr(self, "serial") and self.serial is not None:
-            if hasattr(self, "wallbox_id") and self.wallbox_id is not None:
-                return f"{DOMAIN}.{self._name}_{self.serial}_{self.wallbox_id}_{self.entity_description.key}".lower()
-            else:
-                return f"{DOMAIN}.{self._name}_{self.serial}_{self.entity_description.key}".lower()
-        else:
-            return f"{DOMAIN}.{self._name}_{self.entity_description.key}".lower()
 
     def _friendly_name_internal(self) -> str | None:
         """Return the friendly name.

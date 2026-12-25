@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_TYPE
+from homeassistant.const import CONF_TYPE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.core import State
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -117,13 +117,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
 class SenecSensor(SenecEntity, SensorEntity, RestoreEntity):
     """Sensor for the single values (e.g. pv power, ac power)."""
 
-    def __init__(
-            self,
-            a_coordinator: SenecDataUpdateCoordinator,
-            a_description: SensorEntityDescription
-    ):
+    def __init__(self, a_coordinator: SenecDataUpdateCoordinator, a_description: SensorEntityDescription):
         """Initialize a singular value sensor."""
-        super().__init__(coordinator=a_coordinator, description=a_description)
+        super().__init__(entity_type=Platform.SENSOR, coordinator=a_coordinator, description=a_description)
         if (hasattr(self.entity_description, 'entity_registry_enabled_default')):
             self._attr_entity_registry_enabled_default = self.entity_description.entity_registry_enabled_default
         else:

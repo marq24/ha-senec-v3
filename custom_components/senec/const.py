@@ -53,6 +53,8 @@ from custom_components.senec.pysenec_ha.constants import (
 # OVER_MSG: Final = "The Senec-API/mein-senec.de access has stop working at 2025/07/23 - There is NO REPLACEMENT or workaround available! - and it is quite unlikely that it will return. Do not waste your time, trying to restore any previous releases of the Integration - none of them will work."
 
 DOMAIN: Final = "senec"
+# uuid prefix is: SeNeC Integration
+UUID_PREFIX: Final = "snci_uid_"
 MANUFACTURE: Final = "SENEC GmbH"
 NAME: Final = "SENEC.Home V2.x/V3/x4 Integration for Home Assistant"
 ISSUE_URL: Final = "https://github.com/marq24/ha-senec-v3/issues"
@@ -66,7 +68,7 @@ If you have any issues with this you need to open an issue here:
 """
 
 CONFIG_VERSION: Final = 2
-CONFIG_MINOR_VERSION: Final = 4
+CONFIG_MINOR_VERSION: Final = 5
 
 SYSTYPE_SENECV4: Final = "systype_senecv4"
 SYSTYPE_SENECV3: Final = "systype_senecv3"

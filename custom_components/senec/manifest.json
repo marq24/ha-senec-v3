@@ -4,10 +4,10 @@
   "codeowners": ["@marq24", "@io-debug", "@WernerSlabon", "@mstuettgen"],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/marq24/ha-senec-v3/blob/main/README.md",
+  "documentation": "https://github.com/marq24/ha-senec-v3",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/marq24/ha-senec-v3/issues",
   "requirements": ["pyotp>=2.8.0", "xmltodict>=0.13.0", "python-dateutil>=2.8.0"],
-  "version": "2026.12.0"
+  "version": "2026.12.1"
 }

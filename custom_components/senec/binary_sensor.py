@@ -5,7 +5,7 @@ from typing import Literal
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_ON, STATE_OFF, CONF_TYPE
+from homeassistant.const import STATE_ON, STATE_OFF, CONF_TYPE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import slugify
@@ -79,13 +79,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
 
 
 class SenecBinarySensor(SenecEntity, BinarySensorEntity):
-    def __init__(
-            self,
-            a_coordinator: SenecDataUpdateCoordinator,
-            a_description: ExtBinarySensorEntityDescription
-    ):
+    def __init__(self, a_coordinator: SenecDataUpdateCoordinator, a_description: ExtBinarySensorEntityDescription):
         """Initialize a singular value sensor."""
-        super().__init__(coordinator=a_coordinator, description=a_description)
+        super().__init__(entity_type=Platform.BINARY_SENSOR, coordinator=a_coordinator, description=a_description)
         if (hasattr(self.entity_description, 'entity_registry_enabled_default')):
             self._attr_entity_registry_enabled_default = self.entity_description.entity_registry_enabled_default
         else:
