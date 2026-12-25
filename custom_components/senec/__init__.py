@@ -178,25 +178,25 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry):
 
             # 1'st run - ensure that all 'unique_id' are lower case...
             entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
-            for entity in entities:
-                if entity.unique_id != entity.unique_id.lower():
-                    new_unique_id = entity.unique_id.lower()
-                    _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {entity.entity_id}, Unique ID: {entity.unique_id} updated!")
+            for a_entity in entities:
+                if a_entity.unique_id != a_entity.unique_id.lower():
+                    new_unique_id = a_entity.unique_id.lower()
+                    _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} updated!")
                     for already_existing_entity in entities:
                         if already_existing_entity.unique_id == new_unique_id:
-                            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {entity.entity_id}, Unique ID: {new_unique_id} already exists! - Will PURGE previous {already_existing_entity.entity_id}")
+                            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {new_unique_id} already exists! - Will PURGE previous {already_existing_entity.entity_id}")
                             registry.async_remove(already_existing_entity.entity_id)
 
-                    registry.async_update_entity(entity.entity_id, new_unique_id=new_unique_id)
+                    registry.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
 
             # 2'nd run - add the DOMAIN...
             entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
             prefix = f"{DOMAIN.lower()}.".lower()
-            for entity in entities:
-                if not entity.unique_id.startswith(prefix):
-                    new_unique_id = f"{DOMAIN}.{entity.unique_id}".lower()
-                    _LOGGER.debug(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {entity.entity_id}, Unique ID: {entity.unique_id} will be updated!")
-                    registry.async_update_entity(entity.entity_id, new_unique_id=new_unique_id)
+            for a_entity in entities:
+                if not a_entity.unique_id.startswith(prefix):
+                    new_unique_id = f"{DOMAIN}.{a_entity.unique_id}".lower()
+                    _LOGGER.debug(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} will be updated!")
+                    registry.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
 
             hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
             _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
@@ -209,12 +209,27 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry):
                 registry = entity_registry.async_get(hass)
 
                 entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
-                for entity in entities:
-                    _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {entity.entity_id}, Unique ID: {entity.unique_id} does not contain serial - Will PURGE previous {entity.entity_id}")
-                    registry.async_remove(entity.entity_id)
+                for a_entity in entities:
+                    _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} does not contain serial - Will PURGE previous {a_entity.entity_id}")
+                    registry.async_remove(a_entity.entity_id)
 
                 _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
             hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
+
+        # update from 2.4 to 2.5 [CLEAN all unique_id's]
+        # if config_entry.minor_version == 4:
+        #     _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{config_entry.version}.{config_entry.minor_version} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
+        #     registry = entity_registry.async_get(hass)
+        #
+        #     # 1'st run - ensure that all 'unique_id' are lower case...
+        #     entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
+        #     for a_entity in entities:
+        #         a_uuid = a_entity.unique_id
+        #         a_type = a_entity.platform
+        #         registry.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
+        #
+        #     hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
+        #     _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
     return True
 
@@ -602,12 +617,16 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
                     _LOGGER.debug(f"{self.LOGPREFIX}all entities for config_entry {config_entry.entry_id} [{config_entry.title}] fetched - total number is: {len(all_webapi_entities)}")
                     for a_entity in all_webapi_entities:
                         if a_entity.disabled_by is None:
-                            a_id = a_entity.entity_id
-                            _LOGGER.debug(f"{self.LOGPREFIX}Entity '{a_id}' is enabled for {config_entry.title}")
+                            a_uuid = a_entity.unique_id.lower()
+                            a_entityid = a_entity.entity_id.lower()
+                            # check if the entity is a sensor, binary_sensor, switch, number or select
+                            a_platform = a_entityid.split(".")[0]
+                            # a_platform = a_entity.platform.lower()
+                            _LOGGER.debug(f"{self.LOGPREFIX}`{a_platform}` Entity uuid:'{a_uuid}' entityid:'{a_entityid}' is enabled")
 
-                            if a_id.startswith("sensor."):
+                            if a_platform == "sensor":
                                 if not self._opt[QUERY_SYSTEM_DETAILS_KEY]:
-                                    if a_id.endswith("_system_state") or a_id.endswith("_case_temp"):
+                                    if a_uuid.endswith("_system_state") or a_uuid.endswith("_case_temp"):
                                         _LOGGER.info(f"{self.LOGPREFIX}***** QUERY_SYSTEM_DETAILS! ********")
                                         self._opt[QUERY_SYSTEM_DETAILS_KEY] = True
 
@@ -615,7 +634,7 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
                                 # would require a separate request]
                                 if not self._opt[QUERY_TOTALS_KEY]:
                                     #if a_id.endswith("_total"):
-                                    if any(a_id.endswith(suffix) for suffix in (
+                                    if any(a_uuid.endswith(suffix) for suffix in (
                                             "_consumption_total", "_powergenerated_total",
                                             "_accuimport_total", "_accuexport_total",
                                             "_gridimport_total", "gridexport_total",
@@ -625,28 +644,28 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
 
                                 # Peak Shaving
                                 if not self._opt[QUERY_PEAK_SHAVING_KEY]:
-                                    if any(a_id.endswith(suffix) for suffix in (
+                                    if any(a_uuid.endswith(suffix) for suffix in (
                                             "_gridexport_limit", "_peakshaving_mode",
                                             "_peakshaving_capacitylimit", "_peakshaving_enddate")):
                                         _LOGGER.info(f"{self.LOGPREFIX}***** QUERY_PEAK_SHAVING! ********")
                                         self._opt[QUERY_PEAK_SHAVING_KEY] = True
 
-                            elif a_id.startswith("number."):
+                            elif a_platform == "number":
                                 # Spare Capacity
                                 if not self._opt[QUERY_SPARE_CAPACITY_KEY]:
-                                    if a_id.endswith("_spare_capacity"):
+                                    if a_uuid.endswith("_spare_capacity"):
                                         _LOGGER.info(f"{self.LOGPREFIX}***** QUERY_SPARE_CAPACITY! ********")
                                         self._opt[QUERY_SPARE_CAPACITY_KEY] = True
 
                             # brute force for our wallbox stuff
                             if not self._opt[QUERY_WALLBOX_KEY]:
-                                if "_wallbox_" in a_id:
+                                if "_wallbox_" in a_uuid:
                                     _LOGGER.info(f"{self.LOGPREFIX}***** QUERY_WALLBOX-DATA ********")
                                     self._opt[QUERY_WALLBOX_KEY] = True
 
                             # brute force for our sgready stuff
                             if not self._opt[QUERY_SGREADY_KEY]:
-                                if "sgready" in a_id:
+                                if "sgready" in a_uuid:
                                     _LOGGER.info(f"{self.LOGPREFIX}***** QUERY_SGREADY_DATA! ********")
                                     self._opt[QUERY_SGREADY_KEY] = True
 
@@ -722,17 +741,20 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
                         _LOGGER.debug(f"{self.LOGPREFIX}all entities for config_entry {config_entry.entry_id} [{config_entry.title}] fetched - total number is: {len(all_local_entities)}")
                         for a_entity in all_local_entities:
                             if a_entity.disabled_by is None:
-                                a_id = a_entity.entity_id
-                                _LOGGER.debug(f"{self.LOGPREFIX}Entity '{a_id}' is enabled for {config_entry.title}")
+                                a_uuid = a_entity.unique_id.lower()
+                                a_entityid = a_entity.entity_id.lower()
+                                a_platform = a_entityid.split(".")[0]
+                                #a_platform = a_entity.platform.lower()
+                                _LOGGER.debug(f"{self.LOGPREFIX}`{a_platform}` Entity uuid:'{a_uuid}' entityid:'{a_entityid}' is enabled")
+
                                 # check if the entity is a sensor, binary_sensor, switch, number or select
-                                a_entity_platform = a_id.split(".")[0]
-                                if a_entity_platform in LOCAL_PLATFORM_MAPPING:
-                                    for a_entity_desc in LOCAL_PLATFORM_MAPPING[a_entity_platform]:
+                                if a_platform in LOCAL_PLATFORM_MAPPING:
+                                    for a_entity_desc in LOCAL_PLATFORM_MAPPING[a_platform]:
                                         # truncating the stupid possible existing _2, _3 ... _10
                                         # simplest solution, first right trim all digits, then trim the _
-                                        if not(a_id.endswith("_p1") or a_id.endswith("_p2") or a_id.endswith("_p3")):
-                                            a_id = a_id.rstrip("0123456789").rstrip("_")
-                                        if a_id.endswith(a_entity_desc.key):
+                                        if not(a_uuid.endswith("_p1") or a_uuid.endswith("_p2") or a_uuid.endswith("_p3")):
+                                            a_uuid = a_uuid.rstrip("0123456789").rstrip("_")
+                                        if a_uuid.endswith(a_entity_desc.key.lower()):
                                             if hasattr(a_entity_desc, "senec_lala_section"):
                                                 a_lala_section  = a_entity_desc.senec_lala_section
                                                 if a_lala_section in LOCAL_SECTION_MAPPING:
@@ -741,7 +763,7 @@ class SenecDataUpdateCoordinator(DataUpdateCoordinator):
                                                         self._opt[query_option_key] = True
                                                         _LOGGER.info(f"{self.LOGPREFIX}{a_log_msg}")
 
-                                            _LOGGER.debug(f"{self.LOGPREFIX}Found a EntityDescription for '{a_id}' key: {a_entity_desc.key}")
+                                            _LOGGER.debug(f"{self.LOGPREFIX}Found a EntityDescription with key: {a_entity_desc.key}")
                                             break
 
             if use_defaults:
@@ -878,9 +900,7 @@ class SenecEntity(CustomFriendlyNameEntity):
 
     _attr_has_entity_name = True
 
-    def __init__(
-            self, coordinator: SenecDataUpdateCoordinator, description: EntityDescription
-    ) -> None:
+    def __init__(self, coordinator: SenecDataUpdateCoordinator, description: EntityDescription) -> None:
         super().__init__(coordinator)
         self.coordinator = coordinator
         self.entity_description = description
