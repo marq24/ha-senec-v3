@@ -172,6 +172,10 @@
         "title": "Important !",
         "description": "Your SENEC.Home V2/V3 System did not provide any long term statistic data (like total generated solar power).\n\n\nWith this integration you have the option to add an additional 'WEB.API: mein-senec.de portal' integration entry in order to collect this data from the MySENEC.WebPortal.\n\n\n[However, using the WebAPI is only one option! Alternatively, this data can also be calculated using the Home Assistant 'Riemann sum integral' or 'PowerCalc' platforms. For details open this link.]({repo}/blob/main/docs/STATSENSORS.md)"
       },
+      "optional_http_info": {
+        "title": "HTTP (instead of HTTPS) detected",
+        "description": "## HTTP connection detected\nYour SENEC battery storage is currently responding over **HTTP** instead of HTTP*S**. On newer V2/V3 systems, that has been fairly unusual since a firmware update that started rolling out in August 2023.\n\nOn older generations (e.g., `SENEC.Home Li`), however, this behavior is possible. As a precaution, the polling interval has been set to **5 minutes or longer** to reduce load on the interface."
+      },
       "reauth_confirm": {
         "title": "Re-Authentication required",
         "description": "Your access to mein-senec.de requires an MFA token.\n\nTherefore, reauthentication is required to maintain the connection to your mein-senec.de account. Please enter your login credentials again."

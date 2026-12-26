@@ -172,6 +172,10 @@
         "title": "Bitte beachte!",
         "description": "Dein SENEC.Home V2/V3-System hat leider keine Langzeit-Statistik-Daten bereitgestellt (z.b. 'Gesamtmenge Selbst erzeugter Strom').\n\n\nDu hast die Möglichkeit mit dieser Integration einen zusätzlichen 'WEB.API: mein-senec.de Portal' Integrationseintrag hinzuzufügen, um diese fehlenden Daten vom Mein-SENEC.Webportal zu beziehen.\n\n\n[Die Verwendung der WebAPI ist aber nur eine Option! Alternativ können diese Daten auch über die Home Assistent 'Riemann-Integral' oder 'PowerCalc' Platformen selbst errechnet werden. mehr hierzu findest Du wenn Du diesem Link folgst.]({repo}/blob/main/docs/STATSENSORS.md)"
       },
+      "optional_http_info": {
+        "title": "HTTP (statt HTTPS) erkannt",
+        "description": "## Verbindung über HTTP erkannt\nDein SENEC-Speicher antwortet aktuell über **HTTP** statt HTTP**S**. Bei neueren V2/V3-Systemen ist das seit einem Firmware-Update, das seit August 2023 ausgerollt wird, eher ungewöhnlich.\n\nBei älteren Generationen (z. B. `SENEC.Home Li`) ist dieses Verhalten jedoch möglich. Vorsorglich wurde das Abfrageintervall auf **5 Minuten oder höher** gesetzt, um die Schnittstelle zu schonen."
+      },
       "reauth_confirm": {
         "title": "Re-Authentifizierung erforderlich",
         "description": "Deinen Zugang zu mein-senec.de erfordert einen MFA-Token.\n\nDeswegen ist eine Re-Authentifizierung erforderlich, um die Verbindung zu Deinem mein-senec.de Konto aufrechtzuerhalten. Bitte gib deine Zugangsdaten erneut ein."

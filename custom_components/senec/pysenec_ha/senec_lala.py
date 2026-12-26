@@ -10,7 +10,7 @@ from time import time
 from typing import Final
 
 import aiohttp
-from aiohttp import ClientConnectionError, RequestInfo
+from aiohttp import ClientError, ClientConnectionError, RequestInfo
 
 from custom_components.senec.const import (
     QUERY_PV1_KEY,
@@ -122,7 +122,8 @@ class SenecLocal:
     def __str__(self) -> str:
         return f"SenecLocal [{util.mask_string(self._host_and_schema)}, Serial: S{util.mask_string(self.device_id)}]"
 
-    def __init__(self, host, use_https, lala_session, lang: str = "en", options: dict = None, integ_version: str = None):
+    def __init__(self, host, use_https, lala_session, lang: str = "en", options: dict = None,
+                 integ_version: str = None, do_rethow_aiohttp_client_errors:bool = False):
         self._integration_version = integ_version if integ_version is not None else "UNKNOWN"
         _LOGGER.info(f"__init__() -> (re)starting SenecLocal (lala.cgi) integration v{self._integration_version} for host: '{host}' with options: {options}")
         self._lang = lang
@@ -191,7 +192,6 @@ class SenecLocal:
                 the_jar._unsafe = True
                 _LOGGER.debug(f"WEB_SESSION cookie_jar accept cookies for IP's")
 
-
         # evil HACK - since SENEC does not switch the property fast enough…
         # so for five seconds after the switch take place we will return
         # the 'faked' value
@@ -223,8 +223,15 @@ class SenecLocal:
         self._last_version_update = 0
         self._last_version_attempt = 0
         self._last_system_reset = 0
-        self._timeout = aiohttp.ClientTimeout(total=20, connect=None, sock_connect=None, sock_read=None,
-                                              ceil_threshold=5)
+
+        # in the config_flow the connection will be tested... but we need
+        # to fail-fast and return early -> so all the possible aiohttp client
+        # errors should be re-raised!
+        self._do_rethow_aiohttp_client_errors = do_rethow_aiohttp_client_errors
+
+        self._timeout = aiohttp.ClientTimeout(total=20, connect=None, sock_connect=None,
+                                              sock_read=None, ceil_threshold=5)
+
 
         # an list for number entities, that must be patched, once we have set the
         # 'self._bridge_to_senec_online' to something...
@@ -339,6 +346,10 @@ class SenecLocal:
 
         except asyncio.TimeoutError:
             _LOGGER.info(f"_init_gui_cookies(): TimeoutError (20sec) while posting '{form}'")
+        except ClientError as http_client_error:
+            _LOGGER.info(f"_init_gui_cookies caused {type(http_client_error).__name__} - {http_client_error}")
+            if self._do_rethow_aiohttp_client_errors:
+                raise http_client_error
         except BaseException as exe:
             _LOGGER.warning(f"_init_gui_cookies caused {type(exe).__name__} - {exe}")
 
@@ -387,6 +398,10 @@ class SenecLocal:
                     _LOGGER.warning(f"_read_version(): JSONDecodeError while 'await res.json()' {exc}")
         except asyncio.TimeoutError:
             _LOGGER.info(f"_read_version(): TimeoutError (20sec) while posting '{form}'")
+        except ClientError as http_client_error:
+            _LOGGER.info(f"_read_version(): caused {type(http_client_error).__name__} - {http_client_error}")
+            if self._do_rethow_aiohttp_client_errors:
+                raise http_client_error
         except BaseException as exe:
             _LOGGER.warning(f"_read_version(): caused {type(exe).__name__} - {exe}")
 

@@ -7,11 +7,10 @@ from urllib.parse import urlparse, unquote, parse_qs
 
 import pyotp
 import probatio
-from aiohttp import ClientResponseError
+from aiohttp import ClientError
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.config_entries import ConfigFlowResult, SOURCE_RECONFIGURE, SOURCE_REAUTH
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_SCAN_INTERVAL, CONF_TYPE, CONF_USERNAME, CONF_PASSWORD, \
-    UnitOfTime
+from homeassistant.const import CONF_HOST, CONF_NAME, CONF_SCAN_INTERVAL, CONF_TYPE, CONF_USERNAME, CONF_PASSWORD, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
@@ -247,7 +246,9 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Check if we can connect to the Senec device."""
         self._errors = {}
         try:
-            senec_client = SenecLocal(host=host, use_https=use_https, lala_session=async_create_clientsession(self.hass, verify_ssl=False))
+            senec_client = SenecLocal(host=host, use_https=use_https,
+                                      lala_session=async_create_clientsession(self.hass, verify_ssl=False),
+                                      do_rethow_aiohttp_client_errors=True)
             await senec_client.update_version()
             await senec_client.update()
             self._use_https = use_https
@@ -262,7 +263,7 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             _LOGGER.info(f"Successfully connect to SENEC.Home (using https? {use_https}) at {host}")
             return True
-        except (OSError, HTTPError, Timeout, ClientResponseError):
+        except (OSError, HTTPError, Timeout, ClientError, ServiceUnavailableException):
             # _LOGGER.exception(f"Please Report @ https://github.com/marq24/ha-senec-v3/issues:")
             self._errors[CONF_HOST] = "cannot_connect"
             _LOGGER.warning(f"Could not connect to SENEC.Home (using https? {use_https}) at {host}, check host ip address")
@@ -284,7 +285,7 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             _LOGGER.info(f"Successfully connect to build-in Inverter device at {host}")
             return True
-        except (OSError, HTTPError, Timeout, ClientResponseError):
+        except (OSError, HTTPError, Timeout, ClientError, ServiceUnavailableException):
             self._errors[CONF_HOST] = "cannot_connect"
             _LOGGER.warning(f"Could not connect to build-in Inverter device at {host}, check host ip address")
         return False
@@ -369,7 +370,7 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 self._errors[CONF_USERNAME] = "login_failed"
                 _LOGGER.warning(f"Could not connect to mein-senec.de with '{user}', check credentials (! _is_authenticated)")
-        except (OSError, HTTPError, Timeout, ClientResponseError):
+        except (OSError, HTTPError, Timeout, ClientError, ServiceUnavailableException):
             self._errors[CONF_USERNAME] = "login_failed"
             _LOGGER.warning(f"Could not connect to mein-senec.de with '{user}', check credentials (exception)")
         finally:
@@ -388,7 +389,7 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 return True, system_dict
 
-        except (OSError, HTTPError, Timeout, ClientResponseError, ServiceUnavailableException):
+        except (OSError, HTTPError, Timeout, ClientError, ServiceUnavailableException):
             self._errors[CONF_SENECCONENCT_KEY] = "key_failed"
             _LOGGER.warning(f"Could not connect to SENEC.Connect API with provided key: '{senec_connect._logger_key}', check credentials (exception)")
         finally:
@@ -642,20 +643,29 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     elif self.source == SOURCE_REAUTH:
                         return self.async_update_reload_and_abort(entry=self._get_reconfigure_entry(), data=local_data, reason="reauth_successful")
                     else:
-                        # initial setup...
-                        if not self._stats_available:
-                            # we have to show the user, that he should add also WEB-API
-                            _LOGGER.warning(f"Need WEB-API for full data...")
+                        if not self._use_https or not self._stats_available:
                             self._xdata = local_data
                             self._xname = name_entry
-                            return self.async_show_form(
-                                step_id="optional_websetup_required_info",
-                                description_placeholders={
-                                    "repo": "https://github.com/marq24/ha-senec-v3",
-                                },
-                                last_step=False,
-                                errors=self._errors
-                            )
+
+                            if not self._use_https:
+                                _LOGGER.warning(f"Still using HTTP - make sure update interval is set to at least 5 minutes or higher!")
+                                self._xdata[CONF_SCAN_INTERVAL] = max(self._xdata[CONF_SCAN_INTERVAL], 5 * DEFAULT_SCAN_INTERVAL_SENECV2)
+                                return self.async_show_form(
+                                    step_id="optional_http_info",
+                                    last_step=False,
+                                    errors=self._errors
+                                )
+                            else:
+                                # we have to show the user, that he should add also WEB-API
+                                _LOGGER.warning(f"Need WEB-API for full data...")
+                                return self.async_show_form(
+                                    step_id="optional_websetup_required_info",
+                                    description_placeholders={
+                                        "repo": "https://github.com/marq24/ha-senec-v3",
+                                    },
+                                    last_step=False,
+                                    errors=self._errors
+                                )
                         else:
                             return self.async_create_entry(title=name_entry, data=local_data)
 
@@ -1130,7 +1140,12 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=self._errors,
         )
 
+    # show the user the info, that statistics data is no longer available...
     async def async_step_optional_websetup_required_info(self, user_input=None):
+        return self.async_create_entry(title=self._xname, data=self._xdata)
+
+    # show the user the info, that his system is still running on on HTTP (and not HTTPS)
+    async def async_step_optional_http_info(self, user_input=None):
         return self.async_create_entry(title=self._xname, data=self._xdata)
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]):
