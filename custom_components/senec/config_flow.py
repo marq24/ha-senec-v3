@@ -262,7 +262,7 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             _LOGGER.info(f"Successfully connect to SENEC.Home (using https? {use_https}) at {host}")
             return True
-        except (OSError, HTTPError, Timeout, ClientResponseError):
+        except (OSError, HTTPError, Timeout, ClientResponseError, ServiceUnavailableException):
             # _LOGGER.exception(f"Please Report @ https://github.com/marq24/ha-senec-v3/issues:")
             self._errors[CONF_HOST] = "cannot_connect"
             _LOGGER.warning(f"Could not connect to SENEC.Home (using https? {use_https}) at {host}, check host ip address")
