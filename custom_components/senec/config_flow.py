@@ -39,12 +39,14 @@ from .const import (
     DEFAULT_USERNAME,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL_SENECV2,
+    DEFAULT_SCAN_INTERVAL_SENECV1,
     DEFAULT_SCAN_INTERVAL_WEB,
     DEFAULT_SCAN_INTERVAL_WEB_SENECV4,
     DEFAULT_MIN_SCAN_INTERVAL,
     DEFAULT_MIN_SCAN_INTERVAL_WEB,
 
     SYSTEM_TYPES,
+    SYSTYPE_SENECV1,
     SYSTYPE_SENECV2,
     SYSTYPE_SENECV3,
     SYSTYPE_SENECV4,
@@ -426,8 +428,8 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if self._selected_system == SYSTYPE_SENECV4:
                 return await self.async_step_senecv4()
 
-            # the V2 systems support local: lala.cgi | web: none-public API
-            elif self._selected_system == SYSTYPE_SENECV2:
+            # the V1/V2 systems support local: lala.cgi | web: none-public API
+            elif self._selected_system == SYSTYPE_SENECV1 or self._selected_system == SYSTYPE_SENECV2:
                 return await self.async_step_senecv2()
 
             # the V3 systems support local: lala.cgi, openAPI, inverter | web: none-public API
@@ -457,8 +459,7 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             last_step=False,
             errors=self._errors,
         )
-
-    # V2 options
+    # V1/V2 options
     async def async_step_senecv2(self, user_input=None):
         self._errors = {}
         if user_input is not None:
@@ -623,8 +624,12 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             # SENEC.Home stuff
             else:
-                if (await self._test_connection_senec_local(host_entry, True) or
-                        await self._test_connection_senec_local(host_entry, False)):
+                start_check_with_https = True
+                if self._selected_system == SYSTYPE_SENECV1:
+                    start_check_with_https = False
+
+                if (await self._test_connection_senec_local(host_entry, start_check_with_https) or
+                        await self._test_connection_senec_local(host_entry, not start_check_with_https)):
                     local_data = {
                         CONF_TYPE: CONF_SYSTYPE_SENEC,
                         CONF_NAME: name_entry,
@@ -643,7 +648,11 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     elif self.source == SOURCE_REAUTH:
                         return self.async_update_reload_and_abort(entry=self._get_reconfigure_entry(), data=local_data, reason="reauth_successful")
                     else:
-                        if not self._use_https or not self._stats_available:
+                        # show a warning, when 'start_check_with_https' was True, but now the
+                        # url-check just found 'self._use_https' = False
+                        show_http_only_warning = start_check_with_https and not self._use_https
+
+                        if show_http_only_warning or not self._stats_available:
                             self._xdata = local_data
                             self._xname = name_entry
 
@@ -691,12 +700,14 @@ class SenecConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if self._default_interval is not None:
                 user_input[CONF_SCAN_INTERVAL] = self._default_interval
             else:
-                if self._selected_system == SYSTYPE_SENECV2:
+                if self._selected_system == SYSTYPE_SENECV1:
+                    user_input[CONF_SCAN_INTERVAL] = DEFAULT_SCAN_INTERVAL_SENECV1
+                elif self._selected_system == SYSTYPE_SENECV2:
                     user_input[CONF_SCAN_INTERVAL] = DEFAULT_SCAN_INTERVAL_SENECV2
                 else:
                     user_input[CONF_SCAN_INTERVAL] = DEFAULT_SCAN_INTERVAL
 
-            if self._selected_system in [SYSTYPE_LALACGI, SYSTYPE_SENECV3, SYSTYPE_SENECV2, CONF_SYSTYPE_SENEC]:
+            if self._selected_system in [SYSTYPE_LALACGI, SYSTYPE_SENECV3, SYSTYPE_SENECV2, SYSTYPE_SENECV1, CONF_SYSTYPE_SENEC]:
                 a_schema = probatio.Schema({
                     probatio.Required(CONF_NAME):
                         selector.TextSelector(),

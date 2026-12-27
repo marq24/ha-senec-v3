@@ -5,6 +5,7 @@
         "systype_senecv4": "SENEC.Home V4|P4|E4",
         "systype_senecv3": "SENEC.Home V3 hybrid/SENEC.Home V3 hybrid duo",
         "systype_senecv2": "SENEC.Home V2.1 or older",
+        "systype_senecv1": "SENEC.IES|G1|G2 System (sold till aprox. 2016)",
 
         "systype_lalacgi": "Local/LAN system access (via 'lala.cgi')",
         "systype_openapi": "Local/LAN via OpenAPI: https accessible over port 4424 (experimental)",
