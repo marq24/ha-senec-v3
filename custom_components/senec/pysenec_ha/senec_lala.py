@@ -240,10 +240,11 @@ class SenecLocal:
         self._source:deque = deque(maxlen=50)
         _LOGGER.debug(f"initialized SUCCESSFULLY")
 
-    def dump_response_data(self, payload_data, req:RequestInfo):
+    def dump_response_data(self, post_data:dict, payload_data, req:RequestInfo):
         self._source.append({
             "req": str(req.real_url),
             "headers": dict(req.headers),
+            "post_data": post_data,
             "resp": copy.deepcopy(payload_data)
         })
 
@@ -326,7 +327,7 @@ class SenecLocal:
                 try:
                     res.raise_for_status()
                     r_data = await res.json()
-                    self.dump_response_data(r_data, res.request_info)
+                    self.dump_response_data(r_data, form, res.request_info)
                     data = util.parse(r_data)
 
                     if SET_COOKIE in res.headers:
@@ -391,7 +392,7 @@ class SenecLocal:
                 try:
                     res.raise_for_status()
                     r_data = await res.json()
-                    self.dump_response_data(r_data, res.request_info)
+                    self.dump_response_data(r_data, form, res.request_info)
                     self._raw_version = util.parse(r_data)
                     self._last_version_update = time()
                 except JSONDecodeError as exc:
@@ -689,7 +690,7 @@ class SenecLocal:
                 try:
                     res.raise_for_status()
                     r_data = await res.json()
-                    self.dump_response_data(r_data, res.request_info)
+                    self.dump_response_data(r_data, form, res.request_info)
                     return r_data
                 except JSONDecodeError as exc:
                     _LOGGER.warning(f"_request_senec_lala(): JSONDecodeError while 'await res.json()' {exc}")
@@ -709,7 +710,7 @@ class SenecLocal:
                 try:
                     res.raise_for_status()
                     r_data = await res.json()
-                    self.dump_response_data(r_data, res.request_info)
+                    self.dump_response_data(r_data, post_data, res.request_info)
                     obj = util.parse(r_data)
                     for section in obj["DEBUG"]["SECTIONS"]:
                         form[section] = {}
@@ -726,7 +727,7 @@ class SenecLocal:
                     try:
                         res.raise_for_status()
                         r_data = await res.json()
-                        self.dump_response_data(r_data, res.request_info)
+                        self.dump_response_data(r_data, form, res.request_info)
                         return util.parse(r_data)
                     except JSONDecodeError as exc:
                         _LOGGER.warning(f"_read_all_fields(): P2 JSONDecodeError while 'await res.json()' {exc}")
@@ -750,7 +751,7 @@ class SenecLocal:
                 try:
                     res.raise_for_status()
                     r_data = await res.json()
-                    self.dump_response_data(r_data, res.request_info)
+                    self.dump_response_data(r_data, data, res.request_info)
                     self._raw_post = util.parse(r_data)
                     _LOGGER.debug(f"_write_senec_v31(): post result (already parsed): {util.mask_map(self._raw_post)}")
                     return self._raw_post
@@ -786,7 +787,7 @@ class SenecLocal:
                 try:
                     res.raise_for_status()
                     r_data = await res.json()
-                    self.dump_response_data(r_data, res.request_info)
+                    self.dump_response_data(r_data, json.loads(form_data_str), res.request_info)
                     self._raw_post = util.parse(r_data)
                     _LOGGER.debug(f"senec_v31_post_plain_form_data(): post result (already parsed): {util.mask_map(self._raw_post)}")
                     return self._raw_post
