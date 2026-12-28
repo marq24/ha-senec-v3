@@ -1649,7 +1649,7 @@ class SenecOnline:
             self._app_raw_system_details = data
             # see 'system_state' property for details! (why this is a hack)
             self._app_raw_system_state_obj = None
-            _QUERY_SYSTEM_DETAILS_TS = time()
+            self._QUERY_SYSTEM_DETAILS_TS = time()
         else:
             self._app_raw_system_details = None
 
@@ -3893,7 +3893,7 @@ class SenecOnline:
                                         self._web_sgready_mode = SGREADY_MODES["en"].get(self._web_sgready_mode_code, "UNKNOWN")
 
                                     # ok we have got our data…
-                                    _QUERY_SGREADY_STATE_TS = time()
+                                    self._QUERY_SGREADY_STATE_TS = time()
 
                         except JSONDecodeError as exc:
                             _LOGGER.warning(f"JSONDecodeError while 'await res.json()' {exc}")
