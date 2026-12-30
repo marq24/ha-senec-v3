@@ -133,7 +133,7 @@ class SenecSensor(SenecEntity, SensorEntity, RestoreEntity):
         self.system_id = self.entity_description.system_id
         if self.serial is not None:
             if self.wallbox_id is not None:
-                self.entity_id = f"sensor.{slugify(title)}_{self.serial}_{self.wallbox_id}_{key}".lower()
+                self.entity_id = f"sensor.{slugify(title)}_{self.serial}_{slugify(self.wallbox_id)}_{key}".lower()
             else:
                 self.entity_id = f"sensor.{slugify(title)}_{self.serial}_{key}".lower()
         else:
