@@ -45,6 +45,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry,
                     _LOGGER.debug(f"{coordinator.LOGPREFIX}No valid wallbox index found in key: {description.key} - {possible_idx_str}")
 
                 if a_wallbox_obj is not None:
+                    # PLEASE NOTE, we do not pass the wallbox_id to the description here, since we have a maximum
+                    # of 4 known wallboxes here - and we have already the descripion.keys with the index in it!
+
                     # the legacy wallbox-mode selector should still be disabled by default!
                     if not is_legacy:
                         description = replace(description, entity_registry_enabled_default=True)

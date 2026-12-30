@@ -66,6 +66,8 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
                     idx = int(possible_idx_str) - 1
                     a_wallbox_obj = StaticFuncs.app_get_wallbox_obj(coordinator.data, idx)
                     if a_wallbox_obj is not None:
+                        # PLEASE NOTE, we do not pass the wallbox_id to the description here, since we have a maximum
+                        # of 4 known wallboxes here - and we have already the descripion.keys with the index in it!
                         description = replace(description, entity_registry_enabled_default=True)
                 except ValueError:
                     _LOGGER.debug(f"{coordinator.LOGPREFIX}No valid wallbox index found in key: {description.key} - {possible_idx_str}")
@@ -83,17 +85,21 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
     elif CONF_TYPE in config_entry.data and config_entry.data[CONF_TYPE] == CONF_SYSTYPE_SENECCONNECT:
         for a_id in coordinator._senec_connect_systems.keys():
             a_system = coordinator._senec_connect_systems[a_id]
-            a_serial = a_system.get("serial_number", "UNKNOWN").lower().replace("-", "")
+            slugified_a_serial = slugify(a_system.get("serial_number", "UNKNOWN").replace("-", "")).lower()
+
             for description in SENECCONNECT_SENSOR_TYPES:
-                entity = SenecSensor(coordinator, replace(description, serial=a_serial, system_id=a_id))
+                entity = SenecSensor(coordinator, replace(description, serial=slugified_a_serial, system_id=a_id))
                 entities.append(entity)
 
             # for all systems there could be multiple wallboxes... [I guess also max 4 - but who knows]
-            a_evse_list = a_system.get("evse", None)
-            if a_evse_list is not None and len(a_evse_list) > 0:
-                for evse_id in a_evse_list:
+            a_evse_obj_list = a_system.get("evse", None)
+            if a_evse_obj_list is not None and len(a_evse_obj_list) > 0:
+                for slugified_evse_id in a_evse_obj_list:
                     for description in SENECCONNECT_SENSOR_WALLBOX_TYPES:
-                        entity = SenecSensor(coordinator, replace(description, serial=a_serial, wallbox_id=evse_id, system_id=a_id))
+                        entity = SenecSensor(coordinator, replace(description,
+                                                                  serial=slugified_a_serial,
+                                                                  wallbox_id=slugified_evse_id,
+                                                                  system_id=a_id))
                         entities.append(entity)
 
     else:
@@ -128,7 +134,10 @@ class SenecSensor(SenecEntity, SensorEntity, RestoreEntity):
         title = self.coordinator._config_entry.title
         key = self.entity_description.key.lower()
         name = self.entity_description.name
+
+        # serial is already slugified in the description
         self.serial = self.entity_description.serial
+        # wallbox_id is already slugified in the description
         self.wallbox_id = self.entity_description.wallbox_id
         self.system_id = self.entity_description.system_id
         if self.serial is not None:

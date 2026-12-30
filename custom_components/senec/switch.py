@@ -44,6 +44,8 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
                     idx = int(possible_idx_str) - 1
                     a_wallbox_obj = StaticFuncs.app_get_wallbox_obj(coordinator.data, idx)
                     if a_wallbox_obj is not None:
+                        # PLEASE NOTE, we do not pass the wallbox_id to the description here, since we have a maximum
+                        # of 4 known wallboxes here - and we have already the descripion.keys with the index in it!
                         description = replace(description, entity_registry_enabled_default=True)
                 except ValueError:
                     _LOGGER.debug(f"{coordinator.LOGPREFIX}No valid wallbox index found in key: {description.key} - {possible_idx_str}")

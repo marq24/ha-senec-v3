@@ -5,6 +5,7 @@ from collections import deque
 from json import JSONDecodeError
 from typing import Final, Iterable
 from aiohttp import ClientResponseError, ClientConnectionError, RequestInfo
+from homeassistant.util import slugify
 
 from custom_components.senec.pysenec_ha import ServiceUnavailableException, util
 
@@ -264,7 +265,7 @@ class SenecConnect:
                 if evse_list is not None and isinstance(evse_list, list) and len(evse_list) > 0:
                     grouped_evse = {}
                     for a_evse_obj in evse_list:
-                        grouped_evse[a_evse_obj.get("id", "unknown").lower()] = a_evse_obj
+                        grouped_evse[slugify(a_evse_obj.get("id", "unknown").replace("-", "")).lower()] = a_evse_obj
 
                     a_system_dict["evse"] = grouped_evse
                 else:
