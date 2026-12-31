@@ -68,7 +68,7 @@ If you have any issues with this you need to open an issue here:
 """
 
 CONFIG_VERSION: Final = 2
-CONFIG_MINOR_VERSION: Final = 5
+CONFIG_MINOR_VERSION: Final = 6
 
 SYSTYPE_SENECV4: Final = "systype_senecv4"
 SYSTYPE_SENECV3: Final = "systype_senecv3"
