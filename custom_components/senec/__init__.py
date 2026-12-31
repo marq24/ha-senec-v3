@@ -132,6 +132,9 @@ def get_log_prefix(config_entry: ConfigEntry):
 
 async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry):
     LOGPREFIX: Final = get_log_prefix(config_entry)
+    # the steps below set the minor_version directly to the latest one, so we must remember where we have started
+    initial_version: Final = (config_entry.version, config_entry.minor_version)
+
     if config_entry.version < CONFIG_VERSION:
         if config_entry.data is not None and len(config_entry.data) > 0:
             _LOGGER.debug(f"{LOGPREFIX}async_migrate_entry(): Migrating configuration from version {config_entry.version}.{config_entry.minor_version}")
@@ -241,7 +244,66 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry):
             hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
             _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
+    # update to 2.6 [SENEC.Connect: the wallbox_id is now used without the hyphens]
+    if initial_version < (2, 6):
+        if config_entry.data.get(CONF_TYPE, None) == CONF_SYSTYPE_SENECCONNECT:
+            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{initial_version[0]}.{initial_version[1]} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
+            _migrate_senec_connect_wallbox_ids(hass, config_entry, LOGPREFIX)
+
+        hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
+
     return True
+
+
+def _migrate_senec_connect_wallbox_ids(hass: HomeAssistant, config_entry: ConfigEntry, log_prefix: str) -> None:
+    """Remove the hyphens from the wallbox_id in the registries and in the stored systems (the entity_id's will not change)."""
+    def new_id(a_wallbox_id: str) -> str:
+        # must be the same as in SenecConnect._handle_json_response
+        return slugify(a_wallbox_id.replace("-", "")).lower()
+
+    def own_entities(a_device_id: str) -> list:
+        # other integrations can add their entities to our device (e.g. helpers) - we must not touch them
+        return [a_entity for a_entity in entity_registry.async_entries_for_device(a_entity_reg, a_device_id, include_disabled_entities=True)
+                if a_entity.config_entry_id == config_entry.entry_id]
+
+    a_entity_reg = entity_registry.async_get(hass)
+    a_device_reg = device_reg.async_get(hass)
+
+    # only the identifiers of the wallbox devices have three parts: (DOMAIN, system_id, wallbox_id)
+    wallbox_devices = {an_id: a_device.id
+                       for a_device in async_entries_for_config_entry(a_device_reg, config_entry.entry_id)
+                       for an_id in a_device.identifiers if len(an_id) == 3 and an_id[0] == DOMAIN}
+
+    for (_, a_system_id, old_wallbox_id), a_device_id in wallbox_devices.items():
+        new_wallbox_id = new_id(old_wallbox_id)
+        if new_wallbox_id == old_wallbox_id:
+            continue
+
+        # when the device already exists with the new id (created by a development version), then we keep the older one,
+        # since this is the one with the history and with all the user settings
+        new_identifier = (DOMAIN, a_system_id, new_wallbox_id)
+        if new_identifier in wallbox_devices:
+            _LOGGER.info(f"{log_prefix}async_migrate_entry(): Device {new_identifier} already exists! - Will PURGE it")
+            for a_entity in own_entities(wallbox_devices[new_identifier]):
+                a_entity_reg.async_remove(a_entity.entity_id)
+            a_device_reg.async_remove_device(wallbox_devices[new_identifier])
+
+        for a_entity in own_entities(a_device_id):
+            new_unique_id = a_entity.unique_id.replace(old_wallbox_id, new_wallbox_id)
+            _LOGGER.info(f"{log_prefix}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} -> {new_unique_id}")
+            a_entity_reg.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
+
+        a_device_reg.async_update_device(a_device_id, new_identifiers={new_identifier})
+
+    # the stored systems are used, when the API is not available during the startup
+    new_systems = {}
+    for a_system_id, a_system in (config_entry.data.get(CONF_SENECCONENCT_SYSTEMS, None) or {}).items():
+        new_systems[a_system_id] = {**a_system}
+        if a_system.get("evse", None):
+            new_systems[a_system_id]["evse"] = [new_id(a_wallbox_id) for a_wallbox_id in a_system["evse"]]
+
+    if len(new_systems) > 0:
+        hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, CONF_SENECCONENCT_SYSTEMS: new_systems})
 
 
 async def async_setup(hass: HomeAssistant, config: dict):
