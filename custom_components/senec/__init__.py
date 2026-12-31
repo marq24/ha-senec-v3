@@ -131,117 +131,190 @@ def get_log_prefix(config_entry: ConfigEntry):
 
 
 async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry):
-    LOGPREFIX: Final = get_log_prefix(config_entry)
-    if config_entry.version < CONFIG_VERSION:
+    logprefix: Final = get_log_prefix(config_entry)
+    if config_entry.version == 1:
         if config_entry.data is not None and len(config_entry.data) > 0:
-            _LOGGER.debug(f"{LOGPREFIX}async_migrate_entry(): Migrating configuration from version {config_entry.version}.{config_entry.minor_version}")
+            _LOGGER.debug(f"{logprefix}async_migrate_entry(): Migrating configuration from version {config_entry.version}.{config_entry.minor_version}")
             if config_entry.options is not None and len(config_entry.options):
                 new_data = {**config_entry.data, **config_entry.options}
             else:
                 new_data = config_entry.data
-            hass.config_entries.async_update_entry(config_entry, data=new_data, options={}, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
-            _LOGGER.debug(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
+            hass.config_entries.async_update_entry(config_entry, data=new_data, options={}, version=2, minor_version=0)
+            _LOGGER.debug(f"{logprefix}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
     # update from 2.0 [completed wallbox implementation - and fixed total statistics stuff]
     if config_entry.version == 2:
+        # update from 2.0 to 2.1
         if config_entry.minor_version == 0:
-            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{config_entry.version}.{config_entry.minor_version} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration from v{config_entry.version}.{config_entry.minor_version} to v2.1")
             if CONF_TYPE in config_entry.data and config_entry.data[CONF_TYPE] == CONF_SYSTYPE_WEB:
-                _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: for WebAPI we must clean the cache file ONCE")
-                # we need to remove the cache file so that the next time we will
-                # access the webAPI, we will get a fresh copy of the data
-                user = config_entry.data.get(CONF_USERNAME, None)
-                pwd = config_entry.data.get(CONF_PASSWORD, None)
-                if user is not None:
-                    # we just need the SenecOnline object to DELETE the access_token file...
-                    web_api = SenecOnline(user=user, pwd=pwd, totp=None, web_session=None,
-                                          storage_path=Path(hass.config.config_dir).joinpath(STORAGE_DIR),
-                                          integ_version=f"MIGRATION_v{config_entry.version}.{config_entry.minor_version}_to_v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
-
-                    # this will remove the cache file...
-                    await web_api._write_token_to_storage(token_dict=None)
-                    _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: cache file cleared for WebAPI - migrated to version {CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
-
-            hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
+                await _migration_to_2_1_senecweb(hass, config_entry, logprefix)
+            hass.config_entries.async_update_entry(config_entry, version=2, minor_version=1)
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
         # update from 2.1 to 2.2 [mark config entry to purge data]
         if config_entry.minor_version == 1:
-            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{config_entry.version}.{config_entry.minor_version} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration from v{config_entry.version}.{config_entry.minor_version} to v2.2")
             if CONF_TYPE in config_entry.data and config_entry.data[CONF_TYPE] == CONF_SYSTYPE_WEB:
-                _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: for WebAPI we must mark for clearing ONCE")
-
+                _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration for WebAPI we must mark for clearing ONCE")
                 # we must purge the 'last_stored_value' - but we can do that only during the loading phase of the config_entry
                 new_config_entry_data = {**config_entry.data, **{CONF_MUST_START_POST_MIGRATION_PROCESS: True}}
-                hass.config_entries.async_update_entry(config_entry, data=new_config_entry_data, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
-                _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: cache file marked for clearing for WebAPI - migrated to version {CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
+                hass.config_entries.async_update_entry(config_entry, data=new_config_entry_data, version=2, minor_version=2)
+                _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration cache file marked for clearing for WebAPI - migrated to version 2.2")
             else:
                 # do nothing for other system-types (inverter or local, just update the version info...
-                hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
+                hass.config_entries.async_update_entry(config_entry, version=2, minor_version=2)
+                _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
         # update from 2.2 to 2.3 [ensure that all unique_id's are lower case!]
         if config_entry.minor_version == 2:
-            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{config_entry.version}.{config_entry.minor_version} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
-            registry = entity_registry.async_get(hass)
-
-            # 1'st run - ensure that all 'unique_id' are lower case...
-            entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
-            for a_entity in entities:
-                if a_entity.unique_id != a_entity.unique_id.lower():
-                    new_unique_id = a_entity.unique_id.lower()
-                    _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} updated!")
-                    for already_existing_entity in entities:
-                        if already_existing_entity.unique_id == new_unique_id:
-                            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {new_unique_id} already exists! - Will PURGE previous {already_existing_entity.entity_id}")
-                            registry.async_remove(already_existing_entity.entity_id)
-
-                    registry.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
-
-            # 2'nd run - add the DOMAIN...
-            entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
-            prefix = f"{DOMAIN.lower()}.".lower()
-            for a_entity in entities:
-                if not a_entity.unique_id.startswith(prefix):
-                    new_unique_id = f"{DOMAIN}.{a_entity.unique_id}".lower()
-                    _LOGGER.debug(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} will be updated!")
-                    registry.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
-
-            hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
-            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration from v{config_entry.version}.{config_entry.minor_version} to v2.3")
+            _migration_to_2_3_alltypes(hass, config_entry, logprefix)
+            hass.config_entries.async_update_entry(config_entry, version=2, minor_version=3)
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
         # update from 2.3 to 2.4 [need to purge all entities of SENEC.Connect]
         if config_entry.minor_version == 3:
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration from v{config_entry.version}.{config_entry.minor_version} to v2.4")
             if config_entry.data is not None and config_entry.data.get(CONF_TYPE, None) == CONF_SYSTYPE_SENECCONNECT:
+                _migration_to_2_4_senecconnect(hass, config_entry, logprefix)
+            hass.config_entries.async_update_entry(config_entry, version=2, minor_version=4)
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
-                _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{config_entry.version}.{config_entry.minor_version} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
-                registry = entity_registry.async_get(hass)
-
-                entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
-                for a_entity in entities:
-                    _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} does not contain serial - Will PURGE previous {a_entity.entity_id}")
-                    registry.async_remove(a_entity.entity_id)
-
-                _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
-            hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
-
-        #update from 2.4 to 2.5 [CLEAN all unique_id's]
+        # update from 2.4 to 2.5 [CLEAN all unique_id's]
         if config_entry.minor_version == 4:
-            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration: from v{config_entry.version}.{config_entry.minor_version} to v{CONFIG_VERSION}.{CONFIG_MINOR_VERSION}")
-            registry = entity_registry.async_get(hass)
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration from v{config_entry.version}.{config_entry.minor_version} to v2.5")
+            _migration_to_2_5_alltypes(hass, config_entry, logprefix)
+            hass.config_entries.async_update_entry(config_entry, version=2, minor_version=5)
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
-            # 1'st run - ensure that all 'unique_id' are lower case...
-            entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
-            slug_title_lc = slugify(config_entry.title).lower()
-            title_lc = config_entry.title.lower()
-            for a_entity in entities:
-                a_platform = a_entity.entity_id.split('.')[0].lower()
-                org_a_uuid_base = a_entity.unique_id[len(DOMAIN)+1:]
-                updated_unique_id = f"{UUID_PREFIX}{a_platform}.{org_a_uuid_base.replace(title_lc, slug_title_lc)}".lower()
-                registry.async_update_entity(a_entity.entity_id, new_unique_id=updated_unique_id)
-
-            hass.config_entries.async_update_entry(config_entry, version=CONFIG_VERSION, minor_version=CONFIG_MINOR_VERSION)
-            _LOGGER.info(f"{LOGPREFIX}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
+        # update to 2.6 [SENEC.Connect: the wallbox_id is now used without the hyphens]
+        if config_entry.minor_version == 5:
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration from v{config_entry.version}.{config_entry.minor_version} to v2.6")
+            if config_entry.data is not None and config_entry.data.get(CONF_TYPE, None) == CONF_SYSTYPE_SENECCONNECT:
+                _migration_to_2_6_senecconnect(hass, config_entry, logprefix)
+            hass.config_entries.async_update_entry(config_entry, version=2, minor_version=6)
+            _LOGGER.info(f"{logprefix}async_migrate_entry(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
     return True
+
+async def _migration_to_2_1_senecweb(hass, config_entry, logprefix):
+    _LOGGER.info(f"{logprefix}_migration_to_2_1_senecweb(): Migration for WebAPI we must clean the cache file ONCE")
+    # we need to remove the cache file so that the next time we will
+    # access the webAPI, we will get a fresh copy of the data
+    user = config_entry.data.get(CONF_USERNAME, None)
+    pwd = config_entry.data.get(CONF_PASSWORD, None)
+    if user is not None:
+        # we just need the SenecOnline object to DELETE the access_token file...
+        web_api = SenecOnline(user=user, pwd=pwd, totp=None, web_session=None,
+                              storage_path=Path(hass.config.config_dir).joinpath(STORAGE_DIR),
+                              integ_version=f"MIGRATION_v{config_entry.version}.{config_entry.minor_version}_to_v2.1")
+
+        # this will remove the cache file...
+        await web_api._write_token_to_storage(token_dict=None)
+        _LOGGER.info(f"{logprefix}_migration_to_2_1_senecweb(): Migration cache file cleared for WebAPI")
+
+def _migration_to_2_3_alltypes(hass, config_entry, logprefix):
+    registry = entity_registry.async_get(hass)
+
+    # 1'st run - ensure that all 'unique_id' are lower case...
+    entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
+    for a_entity in entities:
+        if a_entity.unique_id != a_entity.unique_id.lower():
+            new_unique_id = a_entity.unique_id.lower()
+            _LOGGER.info(f"{logprefix}_migration_to_2_3_alltypes(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} updated!")
+            for already_existing_entity in entities:
+                if already_existing_entity.unique_id == new_unique_id:
+                    _LOGGER.info(f"{logprefix}_migration_to_2_3_alltypes(): Entity ID: {a_entity.entity_id}, Unique ID: {new_unique_id} already exists! - Will PURGE previous {already_existing_entity.entity_id}")
+                    registry.async_remove(already_existing_entity.entity_id)
+
+            registry.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
+
+    # 2'nd run - add the DOMAIN...
+    entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
+    prefix = f"{DOMAIN.lower()}.".lower()
+    for a_entity in entities:
+        if not a_entity.unique_id.startswith(prefix):
+            new_unique_id = f"{DOMAIN}.{a_entity.unique_id}".lower()
+            _LOGGER.debug(f"{logprefix}_migration_to_2_3_alltypes(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} will be updated!")
+            registry.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
+
+def _migration_to_2_4_senecconnect(hass: HomeAssistant, config_entry: ConfigEntry, logprefix: str) -> None:
+    _LOGGER.info(f"{logprefix}_migration_to_2_4_senecconnect(): start")
+    registry = entity_registry.async_get(hass)
+    entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
+    for a_entity in entities:
+        _LOGGER.info(f"{logprefix}_migration_to_2_4_senecconnect(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} does not contain serial - Will PURGE previous {a_entity.entity_id}")
+        registry.async_remove(a_entity.entity_id)
+
+    _LOGGER.info(f"{logprefix}_migration_to_2_4_senecconnect(): done")
+
+def _migration_to_2_5_alltypes(hass, config_entry, logprefix):
+    registry = entity_registry.async_get(hass)
+
+    # 1'st run - ensure that all 'unique_id' are lower case...
+    entities = entity_registry.async_entries_for_config_entry(registry, config_entry.entry_id)
+    slug_title_lc = slugify(config_entry.title).lower()
+    title_lc = config_entry.title.lower()
+    for a_entity in entities:
+        a_platform = a_entity.entity_id.split('.')[0].lower()
+        org_a_uuid_base = a_entity.unique_id[len(DOMAIN)+1:]
+        updated_unique_id = f"{UUID_PREFIX}{a_platform}.{org_a_uuid_base.replace(title_lc, slug_title_lc)}".lower()
+        _LOGGER.info(f"{logprefix}_migration_to_2_5_alltypes(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} -> {updated_unique_id}")
+        registry.async_update_entity(a_entity.entity_id, new_unique_id=updated_unique_id)
+
+def _migration_to_2_6_senecconnect(hass: HomeAssistant, config_entry: ConfigEntry, logprefix: str) -> None:
+    """Remove the hyphens from the wallbox_id in the registries and in the stored systems (the entity_id's will not change)."""
+    _LOGGER.info(f"{logprefix}_migration_to_2_6_senecconnect(): start")
+    def gen_new_id(a_wallbox_id: str) -> str:
+        # must be the same as in SenecConnect._handle_json_response
+        return slugify(a_wallbox_id.replace("-", "")).lower()
+
+    def own_entities(a_device_id: str) -> list:
+        # other integrations can add their entities to our device (e.g. helpers) - we must not touch them
+        return [a_entity for a_entity in entity_registry.async_entries_for_device(a_entity_reg, a_device_id, include_disabled_entities=True)
+                if a_entity.config_entry_id == config_entry.entry_id]
+
+    a_entity_reg = entity_registry.async_get(hass)
+    a_device_reg = device_reg.async_get(hass)
+
+    # only the identifiers of the wallbox devices have three parts: (DOMAIN, system_id, wallbox_id)
+    wallbox_devices = {an_id: a_device.id
+                       for a_device in async_entries_for_config_entry(a_device_reg, config_entry.entry_id)
+                       for an_id in a_device.identifiers if len(an_id) == 3 and an_id[0] == DOMAIN}
+
+    for (_, a_system_id, old_wallbox_id), a_device_id in wallbox_devices.items():
+        new_wallbox_id = gen_new_id(old_wallbox_id)
+        if new_wallbox_id == old_wallbox_id:
+            continue
+
+        # when the device already exists with the new id (created by a development version), then we keep the older one,
+        # since this is the one with the history and with all the user settings
+        new_identifier = (DOMAIN, a_system_id, new_wallbox_id)
+        if new_identifier in wallbox_devices:
+            _LOGGER.info(f"{logprefix}_migration_to_2_6_senecconnect(): Device {new_identifier} already exists! - Will PURGE it")
+            for a_entity in own_entities(wallbox_devices[new_identifier]):
+                a_entity_reg.async_remove(a_entity.entity_id)
+            a_device_reg.async_remove_device(wallbox_devices[new_identifier])
+
+        for a_entity in own_entities(a_device_id):
+            new_unique_id = a_entity.unique_id.replace(old_wallbox_id, new_wallbox_id)
+            _LOGGER.info(f"{logprefix}_migration_to_2_6_senecconnect(): Entity ID: {a_entity.entity_id}, Unique ID: {a_entity.unique_id} -> {new_unique_id}")
+            a_entity_reg.async_update_entity(a_entity.entity_id, new_unique_id=new_unique_id)
+
+        a_device_reg.async_update_device(a_device_id, new_identifiers={new_identifier})
+
+    # the stored systems are used, when the API is not available during the startup
+    new_systems = {}
+    for a_system_id, a_system in (config_entry.data.get(CONF_SENECCONENCT_SYSTEMS, None) or {}).items():
+        new_systems[a_system_id] = {**a_system}
+        if a_system.get("evse", None):
+            new_systems[a_system_id]["evse"] = [gen_new_id(a_wallbox_id) for a_wallbox_id in a_system["evse"]]
+
+    if len(new_systems) > 0:
+        hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, CONF_SENECCONENCT_SYSTEMS: new_systems})
+
+    _LOGGER.info(f"{logprefix}_migration_to_2_6_senecconnect(): Migration to configuration version {config_entry.version}.{config_entry.minor_version} successful")
 
 
 async def async_setup(hass: HomeAssistant, config: dict):
